@@ -762,8 +762,15 @@ final class SE_License_SDK_Updater {
 			set_site_transient( $lock, 1, MINUTE_IN_SECONDS );
 		}
 
-		$project_info = $this->get_updates( $action, $force );
+		try {
+			$project_info = $this->get_updates( $action, $force );
+		} catch ( \Throwable $e ) {
+			// Never let a bad server answer white-screen wp-admin; treat as a failed check.
+			$project_info = false;
+		}
 
+		// A failed/empty check is cached as a failure marker, so the license
+		// server isn't asked again on every page load.
 		$this->set_cached_version_info( $project_info, $action );
 
 		delete_site_transient( $lock );
@@ -921,9 +928,14 @@ final class SE_License_SDK_Updater {
 		$response = $this->client->request( [ 'body'  => $data, 'route' => 'check-update', 'timeout' => $timeout, 'interactive' => $force ] );
 
 		if ( isset( $response['success'] ) && $response['success'] ) {
-			$data = $response['data'];
+			$data = $response['data'] ?? null;
 
-			$this->client->apply_server_directives( is_array( $data ) ? $data : [] );
+			// success=true with empty/non-array data is not a usable answer.
+			if ( ! is_array( $data ) ) {
+				return false;
+			}
+
+			$this->client->apply_server_directives( $data );
 
 			if ( 'plugin_update' !== $action && 'theme_update' !== $action ) {
 				// information -> package-info
@@ -934,7 +946,7 @@ final class SE_License_SDK_Updater {
 					'interactive' => $force,
 				] );
 
-				if ( isset( $response['success'] ) && $response['success'] ) {
+				if ( ! empty( $response['success'] ) && isset( $response['data'] ) && is_array( $response['data'] ) ) {
 					$data = array_merge( $data, $response['data'] );
 				}
 			}
