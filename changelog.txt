@@ -1,6 +1,7 @@
 *** Changelog ***
 
 = Unreleased =
+* Fixed - A fatal error in wp-admin ("critical error" on the Plugins page) when the license server answered HTTP 200 with an empty or unreadable body. Such an answer, or one with no data in it, is now a failed check: it is cached for about an hour and asked again later.
 * Fixed - Every SDK PHP file now blocks direct access (`ABSPATH` guard), as Plugin Check requires. `init.php` and the version manager keep `declare( strict_types=1 )` as their first statement.
 
 = 1.6.3 - 05-11-2026 =

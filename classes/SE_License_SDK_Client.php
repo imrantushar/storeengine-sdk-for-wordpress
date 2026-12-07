@@ -1710,7 +1710,13 @@ final class SE_License_SDK_Client {
 
 			$message = $body['message'] ?? __( 'Operation successful.', 'storeengine-sdk' );
 
-			unset( $body['message'] );
+			if ( is_array( $body ) ) {
+				unset( $body['message'] );
+			} else {
+				// A JSON string, number or boolean is no more usable than an
+				// empty body, and unset() on one is a fatal error.
+				$body = null;
+			}
 
 			return [
 				'success' => true,

@@ -767,6 +767,10 @@ final class SE_License_SDK_Updater {
 		} catch ( \Throwable $e ) {
 			// Never let a bad server answer white-screen wp-admin; treat as a failed check.
 			$project_info = false;
+
+			if ( defined( 'WP_DEBUG_LOG' ) && WP_DEBUG_LOG ) {
+				error_log( 'StoreEngine SDK update check failed: ' . $e->getMessage() ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log
+			}
 		}
 
 		// A failed/empty check is cached as a failure marker, so the license
@@ -828,8 +832,8 @@ final class SE_License_SDK_Updater {
 
 		unset( $this->runtime_cache[ $action ] );
 
-		if ( ! empty( $response['success'] ) && isset( $response['data'] ) && is_array( $response['data'] ) ) {
-			$this->set_cached_version_info( $this->process_update_data( $action, $response['data'] ), $action );
+		if ( ! empty( $response['success'] ) && ! empty( $response['data'] ) && is_array( $response['data'] ) ) {
+			$this->set_cached_version_info($this->process_update_data( $action, $response['data'] ), $action );
 
 			return;
 		}
@@ -931,7 +935,7 @@ final class SE_License_SDK_Updater {
 			$data = $response['data'] ?? null;
 
 			// success=true with empty/non-array data is not a usable answer.
-			if ( ! is_array( $data ) ) {
+			if ( ! is_array( $data ) || empty( $data ) ) {
 				return false;
 			}
 
