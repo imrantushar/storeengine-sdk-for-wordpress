@@ -1,6 +1,8 @@
 *** Changelog ***
 
+= Unreleased =
 = 1.6.4 - 07-11-2026 =
+* Fixed - A fatal error in wp-admin ("critical error" on the Plugins page) when the license server answered HTTP 200 with an empty or unreadable body. Such an answer, or one with no data in it, is now a failed check: it is cached for about an hour and asked again later.
 * Added - Products can pass `data_removal` (a `get` and `set` callback) to show "Also delete all data when I delete the plugin" in the deactivation modal. Turning it on always asks the admin to confirm a second time, and the server refuses to turn it on without that confirmation. The product keeps the setting and its uninstall.php reads it.
 * Fixed - Every SDK PHP file now blocks direct access (`ABSPATH` guard), as Plugin Check requires. `init.php` and the version manager keep `declare( strict_types=1 )` as their first statement.
 
