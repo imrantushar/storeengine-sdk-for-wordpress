@@ -1,5 +1,8 @@
 *** Changelog ***
 
+= 1.6.6 - 09-12-2026 =
+* Fixed - The activation-limit takeover modal now shows the license server's message. When the selected site(s) would not actually free a seat (for example a sub-domain of a selected site stays active and keeps its domain's activation), the server refuses and deactivates nothing; the picker reopened with the same list and no explanation. Its message is now displayed, so the user is told to select all the sites on the same domain.
+
 = 1.6.5 - 08-12-2026 =
 * Fixed - A fatal error in wp-admin ("critical error" on the Plugins page) when the license server answered HTTP 200 with an empty or unreadable body. Such an answer, or one with no data in it, is now a failed check: it is cached for about an hour and asked again later.
 * Added - Products can pass `data_removal` (a `get` and `set` callback) to show "Also delete all data when I delete the plugin" in the deactivation modal. Turning it on always asks the admin to confirm a second time, and the server refuses to turn it on without that confirmation. The product keeps the setting and its uninstall.php reads it.
