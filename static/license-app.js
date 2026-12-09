@@ -620,6 +620,9 @@
 					}, '×' )
 				),
 				h( 'div', { className: 'se-sdk-modal-body' },
+					// The server's own message — e.g. why the previous selection
+					// was refused ("sites on the same domain share one activation").
+					modal.message && h( 'p', { className: 'se-sdk-modal-notice' }, modal.message ),
 					h( 'p', { className: 'se-sdk-modal-lead' }, lead ),
 					sites.length === 0
 						? h( 'p', { className: 'se-sdk-modal-empty' },
