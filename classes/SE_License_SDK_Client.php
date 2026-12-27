@@ -136,6 +136,9 @@ final class SE_License_SDK_Client {
 	 */
 	protected $requires_core = null;
 
+	/** @var bool */
+	protected $require_checksum = false;
+
 	/**
 	 * How long (seconds) a previously-valid license keeps working when the
 	 * license server can't be reached for its scheduled re-check. Prevents a
@@ -331,6 +334,8 @@ final class SE_License_SDK_Client {
 			'critical_paths'  => null,
 			'requires_core'   => null,
 			'license_grace_period' => null,
+			// Refuse a package the license server sent no SHA-256 for.
+			'require_checksum' => false,
 		] );
 
 		if ( ! $args['license_server'] ) {
@@ -355,6 +360,7 @@ final class SE_License_SDK_Client {
 		$this->type              = $args['package_type'];
 		$this->package_version   = $args['package_version'];
 		$this->critical_paths    = is_array( $args['critical_paths'] ) ? $args['critical_paths'] : null;
+		$this->require_checksum  = (bool) $args['require_checksum'];
 		$this->requires_core     = $this->normalize_requires_core( $args['requires_core'] );
 		$this->license_grace_period = is_null( $args['license_grace_period'] ) ? null : absint( $args['license_grace_period'] );
 
@@ -1166,7 +1172,8 @@ final class SE_License_SDK_Client {
 			}
 		}
 
-		return filter_var( wp_unslash( $_SERVER['SERVER_ADDR'] ), FILTER_VALIDATE_IP );
+		// Not set on the command line.
+		return filter_var( wp_unslash( $_SERVER['SERVER_ADDR'] ?? '' ), FILTER_VALIDATE_IP ) ?: '';
 	}
 
 	/**
@@ -1845,6 +1852,143 @@ final class SE_License_SDK_Client {
 	 */
 	public function get_license_server_host(): string {
 		return trim( parse_url( $this->getLicenseserver(), PHP_URL_HOST ), '.' );
+	}
+
+	/**
+	 * Validate that a package URL is safe to install from.
+	 *
+	 * Requires HTTPS and pins the host to the vendor's license server. A vendor
+	 * that serves packages from another host adds it with the client-scoped
+	 * `trusted_package_hosts` hook. (Trusting the whole registrable domain needs
+	 * the public suffix list: for shop.example.co.uk the last two labels are
+	 * co.uk, which is everyone.)
+	 *
+	 * Every door that can hand WordPress a package goes through here: the SDK
+	 * installer, the update rows WordPress stores, and the download itself.
+	 *
+	 * @param string $package_url Package URL from the license server.
+	 *
+	 * @return true|WP_Error True when trusted, WP_Error otherwise.
+	 */
+	public function is_trusted_package_url( string $package_url ) {
+		$parsed = wp_parse_url( $package_url );
+		$scheme = isset( $parsed['scheme'] ) ? strtolower( $parsed['scheme'] ) : '';
+		$host   = isset( $parsed['host'] ) ? strtolower( trim( $parsed['host'], '.' ) ) : '';
+
+		if ( 'https' !== $scheme || '' === $host || isset( $parsed['user'] ) || ! in_array( $parsed['port'] ?? 443, [ 443 ], true ) ) {
+			return new WP_Error(
+				'sdk-untrusted-package-url',
+				__( 'The update package URL is not a valid HTTPS URL and was rejected for safety.', 'storeengine-sdk' ),
+				[ 'status' => 400 ]
+			);
+		}
+
+		$server_host = strtolower( $this->get_license_server_host() );
+		$allowed     = [];
+
+		if ( '' !== $server_host ) {
+			$allowed[] = $server_host;
+		}
+
+		// A free product may also be updated by WordPress.org itself.
+		if ( $this->isFree() ) {
+			$allowed[] = 'downloads.wordpress.org';
+		}
+
+		/**
+		 * Filters the hosts trusted to serve update packages.
+		 *
+		 * Return an array of bare host names (e.g. 'downloads.example.com').
+		 * A package host matches if it equals an entry or is a subdomain of it.
+		 *
+		 * @param string[] $allowed     Trusted hosts.
+		 * @param string   $package_url The package URL being validated.
+		 */
+		$allowed = apply_filters( $this->getHookName( 'trusted_package_hosts' ), $allowed, $package_url );
+		$allowed = array_unique( array_filter( array_map( 'strtolower', (array) $allowed ) ) );
+
+		foreach ( $allowed as $candidate ) {
+			if ( $host === $candidate ) {
+				return true;
+			}
+
+			$suffix = '.' . $candidate;
+			if ( strlen( $host ) > strlen( $suffix ) && substr( $host, -strlen( $suffix ) ) === $suffix ) {
+				return true;
+			}
+		}
+
+		return new WP_Error(
+			'sdk-untrusted-package-host',
+			sprintf(
+			/* translators: %s: the host name returned in the package URL */
+				__( 'The update package host "%s" is not a trusted vendor host. Installation was aborted to protect against a tampered or redirected download.', 'storeengine-sdk' ),
+				$host
+			),
+			[ 'status' => 400 ]
+		);
+	}
+
+	/** Whether a package without a SHA-256 from the license server is refused. */
+	public function requires_checksum( string $package_url ): bool {
+		// WordPress.org publishes no checksum for plugin files.
+		if ( $this->isFree() && 'downloads.wordpress.org' === strtolower( (string) wp_parse_url( $package_url, PHP_URL_HOST ) ) ) {
+			return false;
+		}
+
+		return $this->require_checksum;
+	}
+
+	/**
+	 * Download a package. Redirects are followed one at a time, and every
+	 * address has to be trusted: the first one alone says nothing about where
+	 * the file comes from.
+	 *
+	 * @param string $url Package URL.
+	 *
+	 * @return string|WP_Error Temporary file; the caller deletes it.
+	 */
+	public function download_package( string $url ) {
+		require_once ABSPATH . 'wp-admin/includes/file.php';
+
+		$file = wp_tempnam( 'se-sdk-package' );
+		if ( ! $file ) {
+			return new WP_Error( 'sdk-no-temp-file', __( 'Could not create a temporary file.', 'storeengine-sdk' ), [ 'status' => 500 ] );
+		}
+
+		$error = new WP_Error( 'sdk-download-failed', __( 'The update package could not be downloaded.', 'storeengine-sdk' ), [ 'status' => 502 ] );
+		for ( $hop = 0; $hop <= 5; $hop++ ) {
+			$trusted = $this->is_trusted_package_url( $url );
+			if ( is_wp_error( $trusted ) ) {
+				$error = $trusted;
+				break;
+			}
+
+			$response = wp_safe_remote_get( $url, [
+				'timeout'     => 300, // phpcs:ignore WordPressVIPMinimum.Performance.RemoteRequestTimeout.timeout_timeout -- A whole plugin, as download_url() allows.
+				'stream'      => true,
+				'filename'    => $file,
+				'redirection' => 0,
+			] );
+			if ( is_wp_error( $response ) ) {
+				$error = $response;
+				break;
+			}
+
+			$code     = (int) wp_remote_retrieve_response_code( $response );
+			$location = wp_remote_retrieve_header( $response, 'location' );
+			if ( 200 === $code ) {
+				return $file;
+			}
+			if ( ! in_array( $code, [ 301, 302, 303, 307, 308 ], true ) || ! is_string( $location ) || '' === $location ) {
+				break;
+			}
+			$url = WP_Http::make_absolute_url( $location, $url );
+		}
+
+		wp_delete_file( $file );
+
+		return $error;
 	}
 
 	/**

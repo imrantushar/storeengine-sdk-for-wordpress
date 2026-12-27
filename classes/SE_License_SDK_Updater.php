@@ -138,6 +138,7 @@ final class SE_License_SDK_Updater {
 		// (priority 10) and therefore inspects the final source directory.
 		// Covers both the native "Update now" path and the SDK REST installer.
 		add_filter( 'upgrader_source_selection', [ $this, 'validate_package_source' ], 20, 4 );
+		add_filter( 'upgrader_pre_download', [ $this, 'verify_package_download' ], 10, 4 );
 
 		register_activation_hook( $this->client->getPackageFile(), [ $this, 'delete_cached_version_info' ] );
 		register_deactivation_hook( $this->client->getPackageFile(), [ $this, 'delete_cached_version_info' ] );
@@ -404,6 +405,7 @@ final class SE_License_SDK_Updater {
 		// Abort an incomplete theme update BEFORE WP swaps the live theme
 		// folder — parity with the plugin path.
 		add_filter( 'upgrader_source_selection', [ $this, 'validate_package_source' ], 20, 4 );
+		add_filter( 'upgrader_pre_download', [ $this, 'verify_package_download' ], 10, 4 );
 
 		// Core/free plugin dependency gate — no-op unless `requires_core` is set.
 		if ( $this->client->core_dependency()->is_configured() ) {
@@ -500,6 +502,109 @@ final class SE_License_SDK_Updater {
 	}
 
 	/**
+	 * Remove a download URL that does not point to a trusted vendor host, so a
+	 * tampered answer or a stored row can never offer it as an update.
+	 *
+	 * @param object|array|mixed $info Update payload.
+	 *
+	 * @return object|array|mixed
+	 */
+	private function strip_untrusted_package( $info ) {
+		if ( ! is_object( $info ) && ! is_array( $info ) ) {
+			return $info;
+		}
+
+		$fields = (array) $info;
+		$bad    = [];
+		foreach ( [ 'package', 'download_link' ] as $field ) {
+			if ( ! empty( $fields[ $field ] ) && ( ! is_string( $fields[ $field ] ) || true !== $this->client->is_trusted_package_url( $fields[ $field ] ) ) ) {
+				$bad[ $field ] = '';
+			}
+		}
+
+		if ( ! $bad ) {
+			return $info;
+		}
+
+		return is_object( $info ) ? (object) array_merge( $fields, $bad ) : array_merge( $fields, $bad );
+	}
+
+	/**
+	 * Last check before WordPress downloads a package for this product: the
+	 * host must be trusted, also after a redirect, and the file must match the
+	 * SHA-256 the license server announced. Products that pass
+	 * `require_checksum` are not installed without one.
+	 *
+	 * @param bool|string|WP_Error $reply      Earlier answer.
+	 * @param string               $package    Package URL.
+	 * @param WP_Upgrader|null     $upgrader   Upgrader.
+	 * @param array                $hook_extra Upgrade context.
+	 *
+	 * @return bool|string|WP_Error
+	 */
+	public function verify_package_download( $reply, $package = '', $upgrader = null, $hook_extra = [] ) {
+		if ( false !== $reply || ! $this->source_belongs_to_this_plugin( $hook_extra ) ) {
+			return $reply;
+		}
+
+		// A bulk run names every plugin in it; only the row being fetched counts.
+		$row = $this->get_stored_update_row();
+		if ( ! empty( $hook_extra['plugins'] ) || ! empty( $hook_extra['themes'] ) ) {
+			if ( empty( $row['package'] ) || $row['package'] !== $package ) {
+				return $reply;
+			}
+		}
+
+		$trusted = $this->client->is_trusted_package_url( (string) $package );
+		if ( is_wp_error( $trusted ) ) {
+			return $trusted;
+		}
+
+		$expected = $hook_extra['storeengine_sdk']['sha256'] ?? '';
+		if ( ! $expected && isset( $row['package'] ) && $row['package'] === $package ) {
+			$expected = $row['package_sha256'] ?? '';
+		}
+		$expected = is_string( $expected ) ? $expected : '';
+		if ( '' === $expected && $this->client->requires_checksum( (string) $package ) ) {
+			return new WP_Error(
+				'sdk-package-hash-missing',
+				__( 'The vendor published no checksum for this update, so it cannot be verified and was not installed.', 'storeengine-sdk' ),
+				[ 'status' => 400 ]
+			);
+		}
+
+		$file = $this->client->download_package( (string) $package );
+		if ( is_wp_error( $file ) ) {
+			return $file;
+		}
+
+		if ( '' !== $expected && ! hash_equals( strtolower( $expected ), (string) hash_file( 'sha256', $file ) ) ) {
+			wp_delete_file( $file );
+
+			return new WP_Error(
+				'sdk-package-hash-mismatch',
+				__( 'The downloaded update does not match the file the vendor published. Installation was aborted.', 'storeengine-sdk' ),
+				[ 'status' => 400 ]
+			);
+		}
+
+		return $file;
+	}
+
+	/**
+	 * The update WordPress has stored for this product.
+	 *
+	 * @return array
+	 */
+	private function get_stored_update_row(): array {
+		$is_theme = ! $this->client->isPlugin();
+		$updates  = get_site_transient( $is_theme ? 'update_themes' : 'update_plugins' );
+		$key      = $is_theme ? $this->client->getSlug() : $this->client->getBasename();
+
+		return isset( $updates->response[ $key ] ) ? (array) $updates->response[ $key ] : [];
+	}
+
+	/**
 	 * Remove the download URL from an update payload when this product has no
 	 * valid license.
 	 *
@@ -525,6 +630,8 @@ final class SE_License_SDK_Updater {
 	 *                      when the license doesn't cover it.
 	 */
 	private function strip_unlicensed_package( $info ) {
+		$info = $this->strip_untrusted_package( $info );
+
 		if ( ! $this->client->isPro() ) {
 			return $info;
 		}
@@ -993,7 +1100,7 @@ final class SE_License_SDK_Updater {
 		 *
 		 * @param array $data
 		 */
-		$data = apply_filters( $this->client->getHookName( $action ), $data, $action );
+		$data = $this->strip_untrusted_package( apply_filters( $this->client->getHookName( $action ), $data, $action ) );
 
 		return $this->__children_to_array( (object) $data, [
 			'icons',
