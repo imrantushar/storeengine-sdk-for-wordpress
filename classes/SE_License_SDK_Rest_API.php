@@ -517,13 +517,16 @@ final class SE_License_SDK_Rest_API {
 			}
 
 			$package_url    = ! empty( $info->package ) ? $info->package : null;
+			$sha256         = isset( $info->package_sha256 ) ? (string) $info->package_sha256 : '';
 			$target_version = $info->new_version;
 		} else {
-			$package_url = $this->resolve_package_url( $target_version, $current );
+			$resolved = $this->resolve_package( $target_version, $current );
 
-			if ( is_wp_error( $package_url ) ) {
-				return $package_url;
+			if ( is_wp_error( $resolved ) ) {
+				return $resolved;
 			}
+
+			[ $package_url, $sha256 ] = $resolved;
 		}
 
 		if ( ! $package_url ) {
@@ -535,7 +538,7 @@ final class SE_License_SDK_Rest_API {
 		}
 
 		$job    = $this->client->new_install_job();
-		$result = $job->install_from_url( $package_url, $target_version, $current );
+		$result = $job->install_from_url( $package_url, $target_version, $current, $sha256 );
 
 		if ( is_wp_error( $result ) ) {
 			$this->client->update_state()->record_install( $target_version, $current, 'failed', false );
@@ -663,9 +666,9 @@ final class SE_License_SDK_Rest_API {
 	 * URL for a specific version. The server enforces beta gating and
 	 * per-version allow_rollback for downgrades.
 	 *
-	 * @return string|WP_Error
+	 * @return array|WP_Error URL and SHA-256 (empty when the server sent none).
 	 */
-	private function resolve_package_url( string $target_version, string $current_version ) {
+	private function resolve_package( string $target_version, string $current_version ) {
 		$body = [
 			'version'         => $target_version,
 			'current_version' => $current_version,
@@ -705,7 +708,7 @@ final class SE_License_SDK_Rest_API {
 			);
 		}
 
-		return (string) $body['package'];
+		return [ (string) $body['package'], (string) ( $body['package_sha256'] ?? '' ) ];
 	}
 
 	/**

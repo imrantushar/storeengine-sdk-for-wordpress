@@ -252,6 +252,23 @@ server response is cached locally, the SDK also:
 Free products are never gated, and a license inside its **offline grace period**
 still counts as valid — a server outage does not strip working updates.
 
+### Package verification
+
+An update package is installed only when it comes from the license server's own host, a subdomain of it, or (free
+products) WordPress.org. Every redirect is checked too. If the server sends a `package_sha256`, the downloaded file must
+match it.
+
+- `'require_checksum' => true` in the client arguments refuses a package the server sent no `package_sha256` for.
+  The default is `false`, for servers that do not send one yet.
+- If the server redirects downloads to another host, such as a storage bucket, name that host:
+
+```php
+add_filter( $client->getHookName( 'trusted_package_hosts' ), function ( $hosts ) {
+	$hosts[] = 'downloads.example.com';
+	return $hosts;
+} );
+```
+
 ### Offline grace period
 
 If the license server can't be reached during the daily re-check (DNS/timeout/TLS
@@ -286,6 +303,7 @@ Any `check-update` response, a `check-updates` item, or the top level of a `chec
 | `{hook}_updater_cache_ttl` | 12 h |
 | `{hook}_updater_failure_ttl` | 1 h |
 | `{hook}_versions_cache_ttl` | 6 h |
+| `{hook}_trusted_package_hosts` | license server host (free products: also `downloads.wordpress.org`) |
 | `se_license_sdk_server_backoff` | 15 min × 2ⁿ, max 6 h |
 | `se_license_sdk_interactive_timeout` | 30 s (15–30) |
 | `se_license_sdk_can_fetch_inline` | true in cron, WP-CLI and Dashboard → Updates "Check again" |
