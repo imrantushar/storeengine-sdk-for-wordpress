@@ -187,7 +187,7 @@
 	   the package from their store account and uploads it by hand.
 	   ========================================================= */
 	function ManualUpdateNotice( props ) {
-		const { fallback, onDismiss } = props;
+		const { config, fallback, onDismiss } = props;
 		if ( ! fallback ) {
 			return null;
 		}
@@ -847,7 +847,7 @@
 			h( StatusHero, { state, onCheckNow: handleCheckNow, checking } ),
 
 			h( UpdateBanner, { state, installing, installLog, onInstall: handleInstall } ),
-			h( ManualUpdateNotice, { fallback: manualFallback, onDismiss: () => setManualFallback( null ) } ),
+			h( ManualUpdateNotice, { config, fallback: manualFallback, onDismiss: () => setManualFallback( null ) } ),
 			h( RollbackBanner, { state, installing, onRollback: handleInstall } ),
 
 			! config.isFree && h( LicenseCard, {

@@ -1,10 +1,11 @@
 *** Changelog ***
 
-= 1.6.7 - 27-12-2026 =
+= 1.6.7 - 29-12-2026 =
 * Security - The trusted-host check for packages covers every path, not only the SDK installer: the stored update row, "Update now", bulk and automatic updates. Redirects are followed one at a time and every address has to be trusted.
 * Security - A `package_sha256` sent by the license server is verified before the package is unpacked. Products can pass `require_checksum` to refuse a package without one. The license server must send it first (StoreEngine Pro license management does).
 * Changed - Packages are only accepted from the license server's own host, or a host added with the `trusted_package_hosts` hook. The rest of its domain is no longer trusted by itself. Vendors with a separate download host must add it.
 * Fixed - A PHP warning when the server address is looked up on the command line.
+* Fixed - The license page went blank after a failed install. It now shows the reason and the steps to update manually.
 
 = 1.6.6 - 09-12-2026 =
 * Fixed - The activation-limit takeover modal now shows the license server's message. When the selected site(s) would not actually free a seat (for example a sub-domain of a selected site stays active and keeps its domain's activation), the server refuses and deactivates nothing; the picker reopened with the same list and no explanation. Its message is now displayed, so the user is told to select all the sites on the same domain.
