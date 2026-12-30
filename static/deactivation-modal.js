@@ -121,6 +121,9 @@
 		var deactivateLink = '';
 		var reason = modal.find('.reason');
 		var support = modal.find('.support');
+		var removal = modal.find('.se-sdk-data-removal');
+		var confirmPanel = modal.find('.confirm-removal');
+		var afterConfirm = null;
 		var supportResponse = support.find('.response');
 		var mui = modal.find('.mui input, .mui textarea, .mui select');
 		var responseButtons = modal.find('.reason .se-sdk-deactivation-modal--footer .send-reason');
@@ -158,49 +161,66 @@
 			// hidden again on the next open.
 			modal.find('.se-sdk-consent-details').prop('open', false);
 			modal.find('.reason-input').remove();
-			var removalBox = modal.find('.se-sdk-data-removal');
-			removalBox.prop('checked', String(removalBox.data('initial')) === '1');
+			confirmPanel.hide();
+			restoreConfirmButtons();
+			removal.find('input[value="1"]').prop('checked', true);
+			markDataRemovalChoice();
+		}
+
+		function markDataRemovalChoice() {
+			removal.find('.se-sdk-data-removal--option').each(function() {
+				$(this).toggleClass('is-chosen', $(this).find('input').is(':checked'));
+			});
 		}
 
 		/**
-		 * Save the "delete data on uninstall" choice (if it changed) before
-		 * deactivating. Turning it on asks for a second confirmation; if the
-		 * admin cancels, nothing is saved and the modal stays open.
-		 * Calls done(true) to continue, done(false) to stop.
+		 * Before deactivating: "delete" needs a second confirmation, "keep"
+		 * switches the product's delete setting off. Calls done() to continue.
 		 */
-		function saveDataRemoval(done) {
-			var box = modal.find('.se-sdk-data-removal');
-			if (!box.length || !config.dataRemovalAction) {
-				return done(true);
+		function applyDataChoice(done) {
+			if (!removal.length) {
+				return done();
 			}
-			var wanted = box.is(':checked') ? '1' : '0';
-			if (wanted === String(box.data('initial'))) {
-				return done(true);
+			if (removal.find('input:checked').val() === '0') {
+				return keepData(done);
 			}
-			if (wanted === '1' && !window.confirm(box.data('confirm'))) {
-				return done(false);
-			}
+			afterConfirm = done;
+			reason.hide(0);
+			confirmPanel.show(0);
+			confirmPanel.find('.cancel-removal').trigger('focus');
+		}
+
+		function keepData(done) {
 			$.ajax({
 				url: window.ajaxurl,
 				type: 'POST',
 				data: {
 					action: config.dataRemovalAction,
-					_wpnonce: config.nonce,
-					remove_data: wanted,
-					confirmed: wanted
+					_wpnonce: config.nonce
 				}
 			}).done(function(response) {
 				if (response && response.success) {
-					box.data('initial', wanted);
-					done(true);
+					done();
 				} else {
+					hideConfirmPanel();
 					window.alert(response && response.data ? response.data : 'Could not save your data removal choice.');
-					done(false);
 				}
 			}).fail(function() {
+				hideConfirmPanel();
 				window.alert('Could not save your data removal choice. Please try again.');
-				done(false);
 			});
+		}
+
+		function restoreConfirmButtons() {
+			confirmPanel.find('.keep-data, .accept-removal').each(function() {
+				restoreButton($(this));
+			});
+		}
+
+		function hideConfirmPanel() {
+			restoreConfirmButtons();
+			confirmPanel.hide(0);
+			reason.show(0);
 		}
 
 		function checkMessageValidity(event) {
@@ -299,6 +319,33 @@
 			ajaxSubmit(payload, buttonElem, deactivateLink, config);
 		}
 
+		removal.on('change', 'input', markDataRemovalChoice);
+		// A browser may restore an earlier choice on reload.
+		markDataRemovalChoice();
+
+		modal.on('click', '.cancel-removal', function(event) {
+			preventDefault(event);
+			hideConfirmPanel();
+			removal.find('input:checked').trigger('focus');
+		}).on('click', '.keep-data', function(event) {
+			preventDefault(event);
+			if (confirmPanel.find('.loading').length) {
+				return;
+			}
+			removal.find('input[value="0"]').prop('checked', true);
+			markDataRemovalChoice();
+			setButtonLoading($(this), config);
+			keepData(afterConfirm);
+		}).on('click', '.accept-removal', function(event) {
+			preventDefault(event);
+			if (confirmPanel.find('.loading').length) {
+				return;
+			}
+			setButtonLoading($(this), config);
+			// The setting is on already, so there is nothing to save.
+			afterConfirm();
+		});
+
 		modal.on('click', '.not-interested', function(event) {
 			preventDefault(event);
 			$(this).closest('.response').slideUp();
@@ -340,10 +387,7 @@
 			// Show a brief spinner so the click feels acknowledged, then
 			// deactivate immediately (no server round-trip).
 			var skipButton = $(this);
-			saveDataRemoval(function(ok) {
-				if (!ok) {
-					return;
-				}
+			applyDataChoice(function() {
 				setButtonLoading(skipButton, config);
 				window.location.href = deactivateLink;
 			});
@@ -353,10 +397,8 @@
 				return;
 			}
 			var sendButton = $(this);
-			saveDataRemoval(function(ok) {
-				if (ok) {
-					sendReason(sendButton);
-				}
+			applyDataChoice(function() {
+				sendReason(sendButton);
 			});
 		}).on('click', '.send-ticket', function(event) {
 
