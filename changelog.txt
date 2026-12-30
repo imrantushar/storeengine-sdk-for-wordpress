@@ -1,5 +1,12 @@
 *** Changelog ***
 
+= 1.6.8 - 30-12-2026 =
+* Changed - The `data_removal` choice in the deactivation modal is shown only while the product's own delete setting is on. It then warns at the top of the modal that the data will be deleted with the plugin, and offers to keep it. The modal can turn the setting off, but no longer on.
+* Changed - The second confirmation is part of the modal instead of a browser alert, and also offers to deactivate and keep the data.
+* Added - `data_removal` accepts `title`, `keep_label`, `keep_text`, `delete_label`, `delete_text` and `note` next to `confirm`. Each can be a Closure, so a translation is loaded only when the modal is shown. `label` still works and is used as `delete_text`.
+* Added - While the product's delete setting is on, a large notice on every admin screen warns that deleting the plugin erases its data. `data_removal` accepts `notice_title`, `notice` (description, or `false` for no notice), `notice_button` and `settings_url` (the button is shown only with a URL).
+* Fixed - The choice is shown only to users who may delete plugins. Others could change it, but saving was refused.
+
 = 1.6.7 - 29-12-2026 =
 * Security - The trusted-host check for packages covers every path, not only the SDK installer: the stored update row, "Update now", bulk and automatic updates. Redirects are followed one at a time and every address has to be trusted.
 * Security - A `package_sha256` sent by the license server is verified before the package is unpacked. Products can pass `require_checksum` to refuse a package without one. The license server must send it first (StoreEngine Pro license management does).

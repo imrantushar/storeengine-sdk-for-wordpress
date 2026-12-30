@@ -10,6 +10,9 @@
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
+
+$offerRemoval = $this->can_offer_data_removal();
+$removalTexts = $offerRemoval ? $this->get_data_removal_texts() : [];
 ?>
 	<div class="se-sdk-deactivation-modal--wrap reason">
 		<div class="se-sdk-deactivation-modal--header">
@@ -17,7 +20,14 @@ if ( ! defined( 'ABSPATH' ) ) {
 				<?php if ( $this->client->getProductLogo() ) { ?>
 					<img height="32" src="<?php echo esc_attr( $this->client->getProductLogo() ); ?>" alt="<?php echo esc_attr( $this->client->getPackageName() ); ?>">
 				<?php } ?>
-				<?php esc_html_e( 'Quick Feedback', 'storeengine-sdk' ); ?>
+				<?php
+				if ( $offerRemoval ) {
+					/* translators: %s: plugin name */
+					echo esc_html( sprintf( __( 'Deactivate %s', 'storeengine-sdk' ), $this->client->getPackageName() ) );
+				} else {
+					esc_html_e( 'Quick Feedback', 'storeengine-sdk' );
+				}
+				?>
 			</h3>
 			<a href="javascript:void 0;" class="se-sdk-deactivation-modal--close" aria-label="<?php esc_attr_e( 'Close', 'storeengine-sdk' ); ?>">
 				<svg aria-hidden="true" focusable="false" viewBox="0 0 24 24">
@@ -26,6 +36,23 @@ if ( ! defined( 'ABSPATH' ) ) {
 			</a>
 		</div>
 		<div class="se-sdk-deactivation-modal--body">
+			<?php if ( $offerRemoval ) { ?>
+				<fieldset class="se-sdk-data-removal">
+					<legend><?php echo esc_html( $removalTexts['title'] ); ?></legend>
+					<div class="se-sdk-data-removal--options">
+						<?php foreach ( [ '0' => 'keep', '1' => 'delete' ] as $value => $option ) { ?>
+							<label class="se-sdk-data-removal--option is-<?php echo esc_attr( $option . ( 'delete' === $option ? ' is-chosen' : '' ) ); ?>">
+								<input type="radio" name="<?php echo esc_attr( $this->client->getSlug() ); ?>-data-removal" value="<?php echo esc_attr( $value ); ?>" <?php checked( 'delete', $option ); ?>>
+								<span>
+									<strong><?php echo esc_html( $removalTexts[ $option . '_label' ] ); ?></strong>
+									<span><?php echo esc_html( $removalTexts[ $option . '_text' ] ); ?></span>
+								</span>
+							</label>
+						<?php } ?>
+					</div>
+					<p class="se-sdk-data-removal--note"><?php echo esc_html( $removalTexts['note'] ); ?></p>
+				</fieldset>
+			<?php } ?>
 			<div class="feedback-message">
 				<?php printf(
 						__( 'If you have a moment, please let us know why you are deactivating %s.', 'storeengine-sdk' ),
@@ -52,28 +79,6 @@ if ( ! defined( 'ABSPATH' ) ) {
 					</li>
 				<?php } ?>
 			</ul>
-
-			<?php if ( $this->has_data_removal() ) {
-				$removalOn = $this->is_data_removal_enabled();
-				$removalLabel = ! empty( $this->data_removal['label'] ) ? $this->data_removal['label'] : sprintf(
-					/* translators: %s: plugin name */
-					__( 'Also delete all %s data (settings, logs and database tables) when I delete the plugin', 'storeengine-sdk' ),
-					$this->client->getPackageName()
-				);
-				$removalConfirm = ! empty( $this->data_removal['confirm'] ) ? $this->data_removal['confirm'] : sprintf(
-					/* translators: %s: plugin name */
-					__( 'Are you sure? When %s is deleted, all of its settings, logs and data will be permanently removed. This cannot be undone.', 'storeengine-sdk' ),
-					$this->client->getPackageName()
-				);
-				?>
-				<div class="se-sdk-deactivation-modal--data-removal">
-					<label>
-						<input type="checkbox" class="se-sdk-data-removal" value="1" data-initial="<?php echo $removalOn ? '1' : '0'; ?>" data-confirm="<?php echo esc_attr( $removalConfirm ); ?>" <?php checked( $removalOn ); ?>>
-						<?php echo esc_html( $removalLabel ); ?>
-					</label>
-					<p class="se-sdk-data-removal-note"><?php esc_html_e( 'Deactivating never deletes data. Data is removed only when you delete the plugin.', 'storeengine-sdk' ); ?></p>
-				</div>
-			<?php } ?>
 
 			<div class="se-sdk-deactivation-modal--consent">
 				<details class="se-sdk-consent-details">
@@ -111,4 +116,22 @@ if ( ! defined( 'ABSPATH' ) ) {
 			<button class="button button-link dont-bother-me"><?php esc_html_e( 'Skip & Deactivate', 'storeengine-sdk' ); ?></button>
 		</div>
 	</div>
+	<?php if ( $offerRemoval ) { $confirmId = $this->client->getSlug() . '-se-sdk-confirm-removal'; ?>
+		<div class="se-sdk-deactivation-modal--wrap confirm-removal" role="alertdialog" aria-labelledby="<?php echo esc_attr( $confirmId ); ?>-title" aria-describedby="<?php echo esc_attr( $confirmId ); ?>-text" style="display: none;">
+			<div class="se-sdk-confirm-removal--content">
+				<span class="se-sdk-confirm-removal--icon" aria-hidden="true">
+					<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M12 9v4M12 17h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/></svg>
+				</span>
+				<div>
+					<h3 id="<?php echo esc_attr( $confirmId ); ?>-title"><?php echo esc_html( $removalTexts['delete_label'] ); ?>?</h3>
+					<p id="<?php echo esc_attr( $confirmId ); ?>-text"><?php echo esc_html( $removalTexts['confirm'] ); ?></p>
+				</div>
+			</div>
+			<div class="se-sdk-deactivation-modal--footer">
+				<button type="button" class="button button-link cancel-removal"><?php esc_html_e( 'Go back', 'storeengine-sdk' ); ?></button>
+				<button type="button" class="button keep-data"><?php esc_html_e( 'Keep data & Deactivate', 'storeengine-sdk' ); ?></button>
+				<button type="button" class="button accept-removal"><?php esc_html_e( 'Confirm & Deactivate', 'storeengine-sdk' ); ?></button>
+			</div>
+		</div>
+	<?php } ?>
 <?php

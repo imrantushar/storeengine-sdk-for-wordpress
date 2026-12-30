@@ -128,7 +128,7 @@ body.se-sdk-deactivation-modal-open {
 	float: left;
 	width: 100%;
 	max-height: 58dvh;
-	padding: 32px 32px 12px;
+	padding: 24px 32px 12px;
 	overflow: auto;
 }
 
@@ -556,6 +556,11 @@ body.se-sdk-deactivation-modal-open {
 	border-color: transparent !important;
 }
 
+/* WordPress 7 fills a checked radio with its own colour. */
+.se-sdk-deactivation-modal input[type="radio"]:checked {
+	background: #fff;
+}
+
 .se-sdk-deactivation-modal input[type="radio"]:checked::before {
 	background-color: var(--se-sdk-primary-color, #008DFF);
 }
@@ -628,24 +633,187 @@ body.se-sdk-deactivation-modal-open {
 	}
 }
 
-.se-sdk-deactivation-modal--data-removal {
-	margin: 16px 0 0;
-	padding: 12px;
-	border: 1px solid var(--se-sdk-border-color);
-	border-radius: 6px;
+.se-sdk-deactivation-modal .se-sdk-data-removal {
+	min-width: 0;
+	margin: 0 0 24px;
+	padding: 0 0 24px;
+	border: 0;
+	border-bottom: 1px solid var(--se-sdk-border-color, #eee);
 }
-.se-sdk-deactivation-modal--data-removal label {
-	display: flex;
-	gap: 8px;
-	align-items: flex-start;
-	color: var(--se-sdk-danger-color);
+
+.se-sdk-deactivation-modal .se-sdk-data-removal legend {
+	margin: 0 0 12px;
+	padding: 0;
+	color: var(--se-sdk-text-color, #141A24);
+	font-size: 16px;
 	font-weight: 500;
+	line-height: 24px;
 }
-.se-sdk-deactivation-modal--data-removal input[type="checkbox"] {
-	margin-top: 2px;
+
+.se-sdk-data-removal--options {
+	display: grid;
+	grid-template-columns: 1fr 1fr;
+	gap: 12px;
 }
-.se-sdk-deactivation-modal--data-removal .se-sdk-data-removal-note {
-	margin: 6px 0 0 24px;
-	color: var(--se-sdk-muted-color);
+
+.se-sdk-data-removal--option {
+	--se-sdk-option-color: var(--se-sdk-primary-color, #008DFF);
+	display: flex;
+	gap: 10px;
+	align-items: flex-start;
+	padding: 14px;
+	line-height: 18px;
+	border: 1px solid #dcdfe4;
+	border-radius: 8px;
+	cursor: pointer;
+}
+
+.se-sdk-data-removal--option.is-delete {
+	--se-sdk-option-color: var(--se-sdk-danger-color, #f02e5e);
+}
+
+.se-sdk-data-removal--option:hover {
+	border-color: #b4bac4;
+}
+
+.se-sdk-data-removal--option.is-chosen {
+	background: color-mix(in srgb, var(--se-sdk-option-color) 5%, #fff);
+	border-color: var(--se-sdk-option-color);
+	box-shadow: 0 0 0 1px var(--se-sdk-option-color);
+}
+
+.se-sdk-deactivation-modal .se-sdk-data-removal--option input[type="radio"] {
+	flex-shrink: 0;
+	transition: none;
+	margin: 1px 0 0;
+	border-color: #8c929c;
+	box-shadow: none;
+	outline: 0;
+}
+
+.se-sdk-deactivation-modal .se-sdk-data-removal--option input[type="radio"]:focus-visible {
+	outline: 2px solid var(--se-sdk-option-color);
+	outline-offset: 2px;
+}
+
+.se-sdk-deactivation-modal .se-sdk-data-removal--option input[type="radio"]:checked {
+	border-color: var(--se-sdk-option-color);
+}
+
+.se-sdk-deactivation-modal .se-sdk-data-removal--option input[type="radio"]:checked::before {
+	background-color: var(--se-sdk-option-color);
+}
+
+.se-sdk-data-removal--option strong,
+.se-sdk-data-removal--option span span {
+	display: block;
+}
+
+.se-sdk-deactivation-modal .se-sdk-data-removal--option strong {
+	margin-bottom: 4px;
+	color: var(--se-sdk-text-color, #141A24);
+	font-size: 14px;
+	font-weight: 600;
+}
+
+.se-sdk-data-removal--option span span,
+.se-sdk-deactivation-modal .se-sdk-data-removal--note,
+.se-sdk-confirm-removal--content p {
+	color: #5b6675;
+}
+
+.se-sdk-deactivation-modal .se-sdk-data-removal--note {
+	margin: 12px 0 0;
 	font-size: 12px;
+	line-height: 18px;
+}
+
+.se-sdk-deactivation-modal--wrap.confirm-removal {
+	width: 560px;
+	overflow: hidden;
+}
+
+.se-sdk-confirm-removal--content {
+	display: flex;
+	gap: 16px;
+	padding: 28px 28px 24px;
+}
+
+.se-sdk-confirm-removal--icon {
+	display: flex;
+	flex: 0 0 44px;
+	align-items: center;
+	justify-content: center;
+	height: 44px;
+	color: var(--se-sdk-danger-color, #f02e5e);
+	background: color-mix(in srgb, var(--se-sdk-danger-color, #f02e5e) 10%, #fff);
+	border-radius: 50%;
+}
+
+.se-sdk-confirm-removal--content h3 {
+	margin: 0 0 6px;
+	color: var(--se-sdk-text-color, #141A24);
+	font-size: 18px;
+	font-weight: 600;
+	line-height: 24px;
+}
+
+.se-sdk-confirm-removal--content p {
+	margin: 0;
+	font-size: 14px;
+	line-height: 21px;
+}
+
+.confirm-removal .se-sdk-deactivation-modal--footer {
+	gap: 8px;
+	justify-content: flex-end;
+	padding: 14px 28px;
+}
+
+.se-sdk-deactivation-modal .button.cancel-removal {
+	margin-right: auto;
+	margin-left: -14px;
+}
+
+/* The first button gets the focus on opening; show it to keyboard users only. */
+.se-sdk-deactivation-modal .button.cancel-removal:focus:not(:focus-visible) {
+	border-color: transparent;
+	outline: 0;
+	box-shadow: none;
+}
+
+.se-sdk-deactivation-modal .button.keep-data,
+.se-sdk-deactivation-modal .button.keep-data:hover,
+.se-sdk-deactivation-modal .button.keep-data:focus {
+	color: var(--se-sdk-text-color, #141A24);
+	background: #fff;
+	border-color: #c3c8d0;
+}
+
+.se-sdk-deactivation-modal .button.keep-data:hover {
+	background: #f6f7f9;
+	box-shadow: none;
+}
+
+.se-sdk-deactivation-modal .button.accept-removal,
+.se-sdk-deactivation-modal .button.accept-removal:hover,
+.se-sdk-deactivation-modal .button.accept-removal:focus,
+.se-sdk-deactivation-modal .button.accept-removal.disabled.loading {
+	background: var(--se-sdk-danger-color, #f02e5e) !important;
+	border-color: var(--se-sdk-danger-color, #f02e5e) !important;
+}
+
+@media (max-width: 600px) {
+	.se-sdk-data-removal--options {
+		grid-template-columns: 1fr;
+	}
+
+	.confirm-removal .se-sdk-deactivation-modal--footer {
+		flex-direction: column-reverse;
+	}
+
+	.se-sdk-deactivation-modal .confirm-removal .button {
+		width: 100%;
+		margin: 0;
+	}
 }

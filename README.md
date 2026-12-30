@@ -158,6 +158,42 @@ add_action( 'plugins_loaded', function () {
 } );
 ```
 
+### Keep or delete data on uninstall
+
+If your plugin has a setting to delete its data when the plugin is deleted, pass `data_removal`. While that setting is
+on, a notice on every admin screen warns the admin, and the deactivation modal offers to keep the data. While it is off, or without `data_removal`,
+nothing is shown.
+
+```php
+se_license_init( [
+	// …
+	'data_removal' => [
+		// Required: read and save your own setting.
+		'get'          => fn() => (bool) get_option( 'your_plugin_delete_data' ),
+		'set'          => fn( bool $delete ) => update_option( 'your_plugin_delete_data', $delete ),
+		// Optional texts, each a string or a Closure. Use a Closure for translations.
+		'title'        => fn() => __( 'If you delete Your Plugin later', 'textdomain' ),
+		'keep_label'   => fn() => __( 'Keep my data', 'textdomain' ),
+		'keep_text'    => fn() => __( 'Everything is still there if you install it again.', 'textdomain' ),
+		'delete_label' => fn() => __( 'Delete my data', 'textdomain' ),
+		'delete_text'  => fn() => __( 'All bookings and settings are erased for good.', 'textdomain' ),
+		'note'         => fn() => __( 'Deactivating never deletes any data.', 'textdomain' ),
+		'confirm'      => fn() => __( 'All bookings and settings are erased. This cannot be undone.', 'textdomain' ),
+		// Optional admin notice. Pass false as 'notice' for none (for example in an add-on that shares the setting).
+		'notice_title' => fn() => __( 'Your bookings will be erased if you delete Your Plugin', 'textdomain' ),
+		'notice'       => fn() => __( 'If Your Plugin is deleted, all bookings and settings are erased for good.', 'textdomain' ),
+		'settings_url' => admin_url( 'admin.php?page=your-plugin' ), // The button; without it there is none.
+	],
+] );
+```
+
+- The SDK never deletes anything. Your `uninstall.php` reads the same setting and does the deleting.
+- The notice can't be dismissed. If your own screens remove `admin_notices`, show it there from
+  `$client->insights()->get_data_removal_notice()` (title, text, button_text and url, or null).
+- The modal only ever turns the setting off (`set( false )`). Turning it on belongs in your own settings.
+- Leaving "delete" chosen asks for a second confirmation. Only users with the `delete_plugins` capability see the choice.
+- On multisite, `get` and `set` run for the current site only. Pass `null` if each site should decide in your settings.
+
 ### How it works
 - Automatic versioning & failsafe loading: If multiple plugins or themes bundle this SDK, WordPress will always load the
 latest version automatically, preventing conflicts or duplicate class errors.

@@ -77,7 +77,7 @@ final class SE_License_SDK_Insights {
 	 * Optional "delete my data on uninstall" switch shown in the deactivation
 	 * modal. Null when the product did not opt in.
 	 *
-	 * @var array{get: callable, set: callable, label?: string, confirm?: string}|null
+	 * @var array{get: callable, set: callable}|null See set_data_removal() for the optional texts.
 	 */
 	protected $data_removal = null;
 
@@ -219,6 +219,7 @@ final class SE_License_SDK_Insights {
 				'wp_ajax_' . $this->client->getHookName( 'submit-data-removal' ),
 				[ $this, 'data_removal_submission' ]
 		);
+		add_action( 'admin_notices', [ $this, 'data_removal_notice' ] );
 
 		// Ticket submission.
 		add_action(
@@ -426,16 +427,25 @@ final class SE_License_SDK_Insights {
 	}
 
 	/**
-	 * Let the deactivation modal offer "Also delete all data when the plugin
-	 * is deleted". The SDK stores nothing itself: the product owns the setting
-	 * (its uninstall.php reads it) and hands over a getter and a setter.
-	 * Turning the switch on always asks the admin to confirm a second time.
+	 * Warn in the deactivation modal that the product's data will be deleted
+	 * with the plugin, and offer to keep it. Shown only while the product's own
+	 * setting for it is on. The SDK stores nothing itself: the product owns the
+	 * setting (its uninstall.php reads it) and hands over a getter and a setter.
+	 * The modal can only turn the setting off, never on.
+	 *
+	 * Every text is optional. Pass a Closure to translate it only when the
+	 * modal is shown, as this usually runs before the `init` action.
 	 *
 	 * @param array|null $args {
-	 *     @type callable $get     Returns bool: is data removal currently on.
-	 *     @type callable $set     Receives bool: save the new value.
-	 *     @type string   $label   Optional checkbox label.
-	 *     @type string   $confirm Optional second-confirmation message.
+	 *     @type callable       $get         Returns bool: is data removal currently on.
+	 *     @type callable       $set         Receives bool (false): save the new value.
+	 *     @type string|Closure $title        Heading of the choice.
+	 *     @type string|Closure $keep_label   Name of the "keep" option.
+	 *     @type string|Closure $keep_text    What keeping means.
+	 *     @type string|Closure $delete_label Name of the "delete" option.
+	 *     @type string|Closure $delete_text  What deleting means. `label`, its name before 1.6.8, still works.
+	 *     @type string|Closure $note         Small print below the options.
+	 *     @type string|Closure $confirm      Message of the second confirmation.
 	 * }
 	 */
 	public function set_data_removal( ?array $args ): SE_License_SDK_Insights {
@@ -453,7 +463,84 @@ final class SE_License_SDK_Insights {
 	}
 
 	/**
-	 * AJAX: save the data-removal choice made in the deactivation modal.
+	 * Offered only while the data would be deleted, to who may delete the plugin.
+	 */
+	public function can_offer_data_removal(): bool {
+		return $this->is_data_removal_enabled() && current_user_can( 'delete_plugins' );
+	}
+
+	/**
+	 * Texts of the data-removal choice: the product's own, else the defaults.
+	 *
+	 * @return array<string, string>
+	 */
+	public function get_data_removal_texts(): array {
+		$name  = $this->client->getPackageName();
+		$own   = (array) $this->data_removal + [ 'delete_text' => $this->data_removal['label'] ?? '' ];
+		$texts = [
+			/* translators: %s: plugin name */
+			'title'         => sprintf( __( 'If you delete %s later', 'storeengine-sdk' ), $name ),
+			'keep_label'    => __( 'Keep my data', 'storeengine-sdk' ),
+			'keep_text'     => __( 'Everything is still there if you install the plugin again.', 'storeengine-sdk' ),
+			'delete_label'  => __( 'Delete my data', 'storeengine-sdk' ),
+			'delete_text'   => __( 'Settings, logs and all other plugin data are erased for good.', 'storeengine-sdk' ),
+			'note'          => __( 'Deactivating never deletes any data.', 'storeengine-sdk' ),
+			/* translators: %s: plugin name */
+			'confirm'       => sprintf( __( 'When you delete %s, all of its settings, logs and data are erased for good. This cannot be undone.', 'storeengine-sdk' ), $name ),
+			/* translators: %s: plugin name */
+			'notice_title'  => sprintf( __( 'Your data will be erased if you delete %s', 'storeengine-sdk' ), $name ),
+			'notice'        => __( 'Deleting data is turned on in the settings. If the plugin is deleted, all of its settings, logs and data are erased for good and cannot be restored. Turn it off to keep your data.', 'storeengine-sdk' ),
+			'notice_button' => __( 'Review setting', 'storeengine-sdk' ),
+			'settings_url'  => '',
+		];
+
+		foreach ( $texts as $key => $default ) {
+			$text = $own[ $key ] ?? '';
+			if ( $text instanceof Closure ) {
+				$text = $text();
+			}
+			if ( is_string( $text ) && '' !== $text ) {
+				$texts[ $key ] = $text;
+			}
+		}
+
+		return $texts;
+	}
+
+	/**
+	 * What the data-removal notice says, for products that show it on their own
+	 * screens (those often drop "admin_notices"). Plain text: escape it.
+	 *
+	 * @return array{title: string, text: string, button_text: string, url: string}|null Null when there is nothing to warn about.
+	 */
+	public function get_data_removal_notice(): ?array {
+		if ( ! $this->can_offer_data_removal() || false === ( $this->data_removal['notice'] ?? null ) ) {
+			return null;
+		}
+
+		$texts = $this->get_data_removal_texts();
+
+		return [
+			'title'       => $texts['notice_title'],
+			'text'        => $texts['notice'],
+			'button_text' => $texts['notice_button'],
+			'url'         => $texts['settings_url'],
+		];
+	}
+
+	/**
+	 * Admin notice on every screen while the data would be deleted with the
+	 * plugin. It can't be dismissed: it goes away when the setting is off.
+	 */
+	public function data_removal_notice() {
+		$notice = $this->get_data_removal_notice();
+		if ( $notice ) {
+			include __DIR__ . '/../views/data-removal-notice.php';
+		}
+	}
+
+	/**
+	 * AJAX: the admin chose to keep the data in the deactivation modal.
 	 */
 	public function data_removal_submission() {
 		check_ajax_referer( $this->client->getHookName( 'insight_action' ) );
@@ -462,15 +549,7 @@ final class SE_License_SDK_Insights {
 			wp_send_json_error( esc_html__( 'You are not allowed to do this.', 'storeengine-sdk' ), 403 );
 		}
 
-		$enable = isset( $_POST['remove_data'] ) && '1' === sanitize_text_field( wp_unslash( $_POST['remove_data'] ) );
-
-		// Turning removal on needs the explicit second confirmation from the
-		// modal; a bare request without it is refused.
-		if ( $enable && ( ! isset( $_POST['confirmed'] ) || '1' !== $_POST['confirmed'] ) ) {
-			wp_send_json_error( esc_html__( 'Please confirm that all data should be deleted.', 'storeengine-sdk' ), 400 );
-		}
-
-		call_user_func( $this->data_removal['set'], $enable );
+		call_user_func( $this->data_removal['set'], false );
 
 		wp_send_json_success( [ 'remove_data' => $this->is_data_removal_enabled() ] );
 	}
