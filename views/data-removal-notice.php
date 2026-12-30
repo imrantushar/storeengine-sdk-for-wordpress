@@ -3,7 +3,7 @@
  * Admin notice shown while a product's data would be deleted with the plugin.
  *
  * @var SE_License_SDK_Insights $this
- * @var array{title: string, text: string, button_text: string, url: string} $notice
+ * @var array{title: string, text: string, button_text: string, url: string, sites?: array, more?: int} $notice `sites` and `more` on a network only.
  */
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
@@ -16,6 +16,28 @@ if ( ! defined( 'ABSPATH' ) ) {
 	<div class="se-sdk-data-removal-notice--body">
 		<h3><?php echo esc_html( $notice['title'] ); ?></h3>
 		<p><?php echo esc_html( $notice['text'] ); ?></p>
+		<?php if ( ! empty( $notice['sites'] ) ) { ?>
+			<ul>
+				<?php foreach ( $notice['sites'] as $site ) { ?>
+					<li>
+						<?php if ( $site['url'] ) { ?>
+							<a href="<?php echo esc_url( $site['url'] ); ?>"><?php echo esc_html( $site['name'] ); ?></a>
+						<?php } else { ?>
+							<?php echo esc_html( $site['name'] ); ?>
+						<?php } ?>
+						(<?php echo esc_html( $site['home'] ); ?>)
+					</li>
+				<?php } ?>
+			</ul>
+			<?php if ( $notice['more'] ) { ?>
+				<p>
+					<?php
+					/* translators: %s: number of sites */
+					echo esc_html( sprintf( _n( 'And %s more site.', 'And %s more sites.', $notice['more'], 'storeengine-sdk' ), number_format_i18n( $notice['more'] ) ) );
+					?>
+				</p>
+			<?php } ?>
+		<?php } ?>
 	</div>
 	<?php if ( $notice['url'] ) { ?>
 		<a class="se-sdk-data-removal-notice--button" href="<?php echo esc_url( $notice['url'] ); ?>"><?php echo esc_html( $notice['button_text'] ); ?></a>
@@ -61,6 +83,12 @@ SE_License_SDK::add_inline_style( <<<'CSS'
 		color: #3c434a;
 		font-size: 14px;
 		line-height: 1.6;
+	}
+	.se-sdk-data-removal-notice--body ul {
+		margin: 8px 0;
+		padding-left: 20px;
+		list-style: disc;
+		font-size: 14px;
 	}
 	.notice.se-sdk-data-removal-notice a.se-sdk-data-removal-notice--button {
 		flex: 0 0 auto;

@@ -192,7 +192,21 @@ se_license_init( [
   `$client->insights()->get_data_removal_notice()` (title, text, button_text and url, or null).
 - The modal only ever turns the setting off (`set( false )`). Turning it on belongs in your own settings.
 - Leaving "delete" chosen asks for a second confirmation. Only users with the `delete_plugins` capability see the choice.
-- On multisite, `get` and `set` run for the current site only. Pass `null` if each site should decide in your settings.
+- On multisite, `get` and `set` run for the current site only. If each site has its own setting, pass `sites` as well: a
+  callable that returns the IDs of the sites that lose their data. The Plugins screens then name those sites, and the
+  modal offers no choice, as one answer can't be right for all. With `sites`, `get` and `set` are optional on multisite, and
+  `sites` is ignored on a single site. Networks WordPress calls large (`wp_is_large_network()`) get no notice.
+
+```php
+'data_removal' => [
+	// …
+	'sites'                => fn() => your_plugin_sites_that_delete_data(), // int[]
+	'settings_path'        => 'admin.php?page=your-plugin', // Below wp-admin/ of each site; without it the sites aren't linked.
+	// Optional texts. 'notice' => false switches this notice off too.
+	'network_notice_title' => fn() => __( 'Deleting Your Plugin will erase the data of these sites', 'textdomain' ),
+	'network_notice'       => fn() => __( 'All their bookings and settings are erased for good.', 'textdomain' ),
+],
+```
 
 ### How it works
 - Automatic versioning & failsafe loading: If multiple plugins or themes bundle this SDK, WordPress will always load the
