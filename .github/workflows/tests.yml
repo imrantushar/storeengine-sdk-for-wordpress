@@ -49,3 +49,7 @@ jobs:
           wp core install --url=http://example.test --title=SDK --admin_user=admin --admin_password=admin --admin_email=admin@example.test --skip-email
       - name: Run scenarios
         run: WP_PATH=/tmp/wp tests/run.sh
+      - name: Run multisite scenarios
+        run: |
+          wp --path=/tmp/wp core multisite-convert
+          WP_PATH=/tmp/wp tests/run.sh multisite

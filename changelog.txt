@@ -1,5 +1,8 @@
 *** Changelog ***
 
+= 1.6.9 - 30-12-2026 =
+* Added - Multisite: `data_removal` accepts `sites`, a callable that returns the IDs of the sites whose data would be erased. The Plugins screens then name these sites, each linked to its setting (`settings_path`). The texts can be changed with `network_notice_title` and `network_notice`; `notice` set to `false` switches it off too. The deactivation modal offers no choice then, as one answer can't be right for every site.
+
 = 1.6.8 - 30-12-2026 =
 * Changed - The `data_removal` choice in the deactivation modal is shown only while the product's own delete setting is on. It then warns at the top of the modal that the data will be deleted with the plugin, and offers to keep it. The modal can turn the setting off, but no longer on.
 * Changed - The second confirmation is part of the modal instead of a browser alert, and also offers to deactivate and keep the data.

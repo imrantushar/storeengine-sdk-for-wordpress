@@ -220,6 +220,7 @@ final class SE_License_SDK_Insights {
 				[ $this, 'data_removal_submission' ]
 		);
 		add_action( 'admin_notices', [ $this, 'data_removal_notice' ] );
+		add_action( 'network_admin_notices', [ $this, 'network_data_removal_notice' ] );
 
 		// Ticket submission.
 		add_action(
@@ -446,12 +447,28 @@ final class SE_License_SDK_Insights {
 	 *     @type string|Closure $delete_text  What deleting means. `label`, its name before 1.6.8, still works.
 	 *     @type string|Closure $note         Small print below the options.
 	 *     @type string|Closure $confirm      Message of the second confirmation.
+	 *     @type callable       $sites        Multisite, instead of `get` and `set`: returns the IDs of the
+	 *                                        sites that lose their data when the plugin is deleted.
+	 *     @type string         $settings_path Multisite: the setting's page below wp-admin/, linked for each site.
+	 *     @type string|Closure $network_notice_title Multisite: title of the notice.
+	 *     @type string|Closure $network_notice       Multisite: text of the notice.
 	 * }
 	 */
 	public function set_data_removal( ?array $args ): SE_License_SDK_Insights {
-		$this->data_removal = ( $args && isset( $args['get'], $args['set'] ) && is_callable( $args['get'] ) && is_callable( $args['set'] ) ) ? $args : null;
+		$has_choice = isset( $args['get'], $args['set'] ) && is_callable( $args['get'] ) && is_callable( $args['set'] );
+		$has_sites  = is_multisite() && is_callable( $args['sites'] ?? null );
+
+		$this->data_removal = $has_choice || $has_sites ? $args : null;
 
 		return $this;
+	}
+
+	/**
+	 * Whether every site of the network has its own setting. One choice in the
+	 * modal can't answer for all of them then, so there is only the notice.
+	 */
+	private function is_data_removal_per_site(): bool {
+		return is_multisite() && is_callable( $this->data_removal['sites'] ?? null );
 	}
 
 	public function has_data_removal(): bool {
@@ -459,7 +476,7 @@ final class SE_License_SDK_Insights {
 	}
 
 	public function is_data_removal_enabled(): bool {
-		return $this->data_removal && (bool) call_user_func( $this->data_removal['get'] );
+		return $this->data_removal && ! $this->is_data_removal_per_site() && (bool) call_user_func( $this->data_removal['get'] );
 	}
 
 	/**
@@ -492,6 +509,10 @@ final class SE_License_SDK_Insights {
 			'notice'        => __( 'Deleting data is turned on in the settings. If the plugin is deleted, all of its settings, logs and data are erased for good and cannot be restored. Turn it off to keep your data.', 'storeengine-sdk' ),
 			'notice_button' => __( 'Review setting', 'storeengine-sdk' ),
 			'settings_url'  => '',
+			/* translators: %s: plugin name */
+			'network_notice_title' => sprintf( __( 'Deleting %s will erase the data of these sites', 'storeengine-sdk' ), $name ),
+			/* translators: %s: plugin name */
+			'network_notice'       => sprintf( __( 'When the plugin is deleted, all of their settings, logs and data are erased for good. Deactivating never deletes any data. To keep the data of a site, turn off deleting data in its settings before you deactivate %s.', 'storeengine-sdk' ), $name ),
 		];
 
 		foreach ( $texts as $key => $default ) {
@@ -533,10 +554,61 @@ final class SE_License_SDK_Insights {
 	 * plugin. It can't be dismissed: it goes away when the setting is off.
 	 */
 	public function data_removal_notice() {
+		// Also on a single site's screens: the plugin may be active there only.
+		if ( $this->is_data_removal_per_site() ) {
+			$this->network_data_removal_notice();
+			return;
+		}
+
 		$notice = $this->get_data_removal_notice();
 		if ( $notice ) {
 			include __DIR__ . '/../views/data-removal-notice.php';
 		}
+	}
+
+	/**
+	 * Multisite: deleting the plugin erases every site that has the setting on,
+	 * so the Plugins screens name them. Only there: every site has to be asked.
+	 */
+	public function network_data_removal_notice() {
+		global $pagenow;
+
+		if (
+			'plugins.php' !== $pagenow
+			|| ! $this->is_data_removal_per_site()
+			|| false === ( $this->data_removal['notice'] ?? null )
+			|| ! current_user_can( 'delete_plugins' )
+			|| wp_is_large_network() // Too many sites to ask on a page load.
+		) {
+			return;
+		}
+
+		$site_ids = array_map( 'intval', (array) call_user_func( $this->data_removal['sites'] ) );
+		if ( ! $site_ids ) {
+			return;
+		}
+
+		$path  = (string) ( $this->data_removal['settings_path'] ?? '' );
+		$sites = [];
+		foreach ( array_slice( $site_ids, 0, 10 ) as $site_id ) {
+			$home    = get_home_url( $site_id );
+			$sites[] = [
+				'name' => (string) get_blog_option( $site_id, 'blogname' ) ?: $home,
+				'home' => $home,
+				'url'  => $path ? get_admin_url( $site_id, $path ) : '',
+			];
+		}
+
+		$texts  = $this->get_data_removal_texts();
+		$notice = [
+			'title'       => $texts['network_notice_title'],
+			'text'        => $texts['network_notice'],
+			'button_text' => '',
+			'url'         => '',
+			'sites'       => $sites,
+			'more'        => count( $site_ids ) - count( $sites ),
+		];
+		include __DIR__ . '/../views/data-removal-notice.php';
 	}
 
 	/**
@@ -545,7 +617,7 @@ final class SE_License_SDK_Insights {
 	public function data_removal_submission() {
 		check_ajax_referer( $this->client->getHookName( 'insight_action' ) );
 
-		if ( ! $this->data_removal || ! current_user_can( 'delete_plugins' ) ) {
+		if ( ! $this->data_removal || $this->is_data_removal_per_site() || ! current_user_can( 'delete_plugins' ) ) {
 			wp_send_json_error( esc_html__( 'You are not allowed to do this.', 'storeengine-sdk' ), 403 );
 		}
 
